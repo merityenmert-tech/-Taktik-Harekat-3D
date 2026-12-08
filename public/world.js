@@ -196,6 +196,7 @@ export function buildWorld(scene, lights, mission, opts = {}) {
   if (mission.zone) world.keep.push([mission.zone[0], mission.zone[1], mission.zone[2] + 2]);
   if (mission.bossPos) world.keep.push([mission.bossPos[0], mission.bossPos[1], 10]);
   if (mission.type === 'defend') world.keep.push([0, 0, 10]);
+  const AK = 2.1; // büyük alan: dekor yoğunluğu
   const scatter = (n, fn, tries = 40) => { let c = 0; for (let i = 0; i < n * tries && c < n; i++) { const x = (R() * 2 - 1) * (bx - 4), z = (R() * 2 - 1) * (bz - 4); if (fn(x, z)) c++; } };
 
   /* instanced ağaçlar */
@@ -233,14 +234,14 @@ export function buildWorld(scene, lights, mission, opts = {}) {
     // asfalt yol
     const road = new THREE.Mesh(new THREE.PlaneGeometry(bx * 2 + 40, 7), new THREE.MeshStandardMaterial({ color: 0x3a3c34, roughness: 0.95 })); road.rotation.x = -Math.PI / 2; road.position.set(0, 0.015, -18); road.receiveShadow = true; group.add(road);
     const stripe = new THREE.Mesh(new THREE.PlaneGeometry(bx * 2 + 40, 0.18), new THREE.MeshBasicMaterial({ color: 0x8f8a60 })); stripe.rotation.x = -Math.PI / 2; stripe.position.set(0, 0.02, -18); group.add(stripe);
-    scatter(16, (x, z) => { if (!free(x, z, 3)) return false; add({ x, z, w: 2 + R() * 2, d: 2 + R() * 2, h: 1.1 + R(), type: 'rock' }); return true; });
+    scatter(Math.round(16 * AK), (x, z) => { if (!free(x, z, 3)) return false; add({ x, z, w: 2 + R() * 2, d: 2 + R() * 2, h: 1.1 + R(), type: 'rock' }); return true; });
     buildHQ(world, group);
   } else if (mission.id === 'vadi') {
     // dere + köprü benzeri açıklık, depo kampları
     const river = new THREE.Mesh(new THREE.PlaneGeometry(bx * 2 + 40, 5), new THREE.MeshStandardMaterial({ color: 0x2c5a78, roughness: 0.25, metalness: 0.2 })); river.rotation.x = -Math.PI / 2; river.position.set(0, 0.02, 22); group.add(river);
     for (const x of [-8, 8]) { /* geçiş taşları */ const bridge = new THREE.Mesh(GEO.box, mat('#6b5433')); bridge.scale.set(5, 0.2, 5.4); bridge.position.set(x * 2.2, 0.06, 22); bridge.receiveShadow = true; group.add(bridge); }
-    scatter(70, (x, z) => { if (!free(x, z, 2.2) || Math.abs(z - 22) < 4) return false; addTree(x, z); return true; });
-    scatter(18, (x, z) => { if (!free(x, z, 2.5)) return false; add({ x, z, w: 2 + R() * 2.4, d: 2 + R() * 2, h: 1.2 + R() * 1.2, type: 'rock' }); return true; });
+    scatter(Math.round(70 * AK), (x, z) => { if (!free(x, z, 2.2) || Math.abs(z - 22) < 4) return false; addTree(x, z); return true; });
+    scatter(Math.round(18 * AK), (x, z) => { if (!free(x, z, 2.5)) return false; add({ x, z, w: 2 + R() * 2.4, d: 2 + R() * 2, h: 1.2 + R() * 1.2, type: 'rock' }); return true; });
     for (const [x, z] of mission.depots) {
       add({ x: x - 4, z: z + 3, w: 5, d: 2.5, h: 2.4, type: 'tent' });
       sb(x - 5, z - 5, 5, 1); sb(x + 5, z - 5, 5, 1); sb(x + 7, z, 1, 5);
@@ -257,15 +258,15 @@ export function buildWorld(scene, lights, mission, opts = {}) {
     add({ x: hx - 7, z: hz, w: 1, d: 12, h: 2.4, type: 'wall', color: '#7a8088' }); add({ x: hx + 7, z: hz, w: 1, d: 12, h: 2.4, type: 'wall', color: '#7a8088' });
     add({ x: hx - 4, z: hz - 6, w: 6, d: 1, h: 2.4, type: 'wall', color: '#7a8088' }); add({ x: hx + 4, z: hz - 6, w: 6, d: 1, h: 2.4, type: 'wall', color: '#7a8088' });
     add({ x: hx - 5, z: hz + 6, w: 4, d: 1, h: 2.4, type: 'wall', color: '#7a8088' }); add({ x: hx + 5, z: hz + 6, w: 4, d: 1, h: 2.4, type: 'wall', color: '#7a8088' });
-    scatter(60, (x, z) => { if (!free(x, z, 2.5)) return false; addTree(x, z); return true; });
-    scatter(16, (x, z) => { if (!free(x, z, 3)) return false; add({ x, z, w: 2.4, d: 2, h: 1.3, type: 'crate' }); return true; });
-    scatter(10, (x, z) => { if (!free(x, z, 3)) return false; add({ x, z, w: 2.6 + R() * 2, d: 2.2, h: 1.2, type: 'rock' }); return true; });
+    scatter(Math.round(60 * AK), (x, z) => { if (!free(x, z, 2.5)) return false; addTree(x, z); return true; });
+    scatter(Math.round(16 * AK), (x, z) => { if (!free(x, z, 3)) return false; add({ x, z, w: 2.4, d: 2, h: 1.3, type: 'crate' }); return true; });
+    scatter(Math.round(10 * AK), (x, z) => { if (!free(x, z, 3)) return false; add({ x, z, w: 2.6 + R() * 2, d: 2.2, h: 1.2, type: 'rock' }); return true; });
     add({ x: 14, z: 32, w: 5, d: 2.4, h: 1.5, type: 'car', color: '#8a8a90' }); add({ x: -16, z: 30, w: 5, d: 2.4, h: 1.5, type: 'car', color: '#6a3c34' });
   } else if (mission.id === 'sehir') {
     // şehir ızgarası: caddeler (x,z = -36,-18,0,18,36 hatları arası boşluk)
     const cells = [-44, -26, 0, 26, 44];
     const bld = [];
-    for (const cx of [-40, -22, 22, 40]) for (const cz of [-42, -24, 12, 28, 44]) {
+    for (const cx of [-64, -40, -22, 22, 40, 64]) for (const cz of [-70, -46, -24, 12, 28, 44, 66]) {
       if (Math.abs(cx) < 15 && Math.abs(cz) < 15) continue;
       if (Math.abs(cz - mission.start[1]) < 8 && Math.abs(cx) < 12) continue;
       bld.push([cx + (R() - 0.5) * 3, cz + (R() - 0.5) * 3, 9 + R() * 5, 9 + R() * 5, 10 + R() * 16]);
@@ -282,9 +283,9 @@ export function buildWorld(scene, lights, mission, opts = {}) {
     add({ x: zx, z: zz, w: 2.6, d: 2.6, h: 16, type: 'pillar' });
     mesh(GEO.sphere, '#ff4a3a', 0.5, 0.5, 0.5, zx, 16.4, zz, group, { emissive: '#ff2a1a', emissiveIntensity: 2.2 });
     for (const [x, z, w, d] of [[-8, -12, 6, 1], [8, -12, 6, 1], [-8, 0, 1, 6], [8, 0, 1, 6]]) add({ x: zx + x, z: zz + z + 6, w, d, h: 1, type: 'sandbag' });
-    scatter(10, (x, z) => { if (!free(x, z, 3) || (Math.abs(x) < 5 || Math.abs(x - 31) < 5 || Math.abs(x + 31) < 5)) return false; add({ x, z, w: 4.8, d: 2.2, h: 1.5, type: 'car', color: ['#6a2c2c', '#2c4a6a', '#6a6a30', '#444'][Math.floor(R() * 4)] }); return true; });
-    scatter(14, (x, z) => { if (!free(x, z, 2.5)) return false; add({ x, z, w: 1.2, d: 1.2, h: 1.3, type: 'barrel', color: '#3a4a5a' }); return true; });
-    scatter(10, (x, z) => { if (!free(x, z, 3)) return false; add({ x, z, w: 4, d: 0.8, h: 1.2, type: 'barrier' }); return true; });
+    scatter(Math.round(10 * AK), (x, z) => { if (!free(x, z, 3) || (Math.abs(x) < 5 || Math.abs(x - 31) < 5 || Math.abs(x + 31) < 5)) return false; add({ x, z, w: 4.8, d: 2.2, h: 1.5, type: 'car', color: ['#6a2c2c', '#2c4a6a', '#6a6a30', '#444'][Math.floor(R() * 4)] }); return true; });
+    scatter(Math.round(14 * AK), (x, z) => { if (!free(x, z, 2.5)) return false; add({ x, z, w: 1.2, d: 1.2, h: 1.3, type: 'barrel', color: '#3a4a5a' }); return true; });
+    scatter(Math.round(10 * AK), (x, z) => { if (!free(x, z, 3)) return false; add({ x, z, w: 4, d: 0.8, h: 1.2, type: 'barrier' }); return true; });
     // yıldızlar
     const sp = []; for (let i = 0; i < 260; i++) { const a = R() * TAU, e = 0.15 + R() * 1.2; sp.push(Math.cos(a) * 160, 30 + Math.sin(e) * 90, Math.sin(a) * 160); }
     const sg = new THREE.BufferGeometry(); sg.setAttribute('position', new THREE.Float32BufferAttribute(sp, 3));
@@ -305,12 +306,12 @@ export function buildWorld(scene, lights, mission, opts = {}) {
     for (const x of [-10, 10]) add({ x, z: -26, w: 2.2, d: 2.2, h: 5, type: 'pillar' });
     for (const [x, z] of [[-26, 8], [26, 8], [-26, -14], [26, -14], [-6, 12], [6, 12], [0, -8]]) add({ x, z, w: 3, d: 2.4, h: 1.5, type: 'crate' });
     for (const [x, z] of [[-30, 14], [30, 14], [-32, -10], [32, -10]]) add({ x, z, w: 6, d: 1.2, h: 1.2, type: 'barrier' });
-    scatter(14, (x, z) => { if (!free(x, z, 3) || z > 24) return false; add({ x, z, w: 2 + R() * 2, d: 2 + R() * 2, h: 1 + R(), type: 'rock' }); return true; });
-    scatter(26, (x, z) => { if (!free(x, z, 2.5) || z < 30 || Math.abs(x) < 8) return false; addTree(x, z); return true; }, 50);
+    scatter(Math.round(14 * AK), (x, z) => { if (!free(x, z, 3) || z > 24) return false; add({ x, z, w: 2 + R() * 2, d: 2 + R() * 2, h: 1 + R(), type: 'rock' }); return true; });
+    scatter(Math.round(26 * AK), (x, z) => { if (!free(x, z, 2.5) || z < 30 || Math.abs(x) < 8) return false; addTree(x, z); return true; }, 50);
     // meşaleler
     for (const [x, z] of [[-14, 24.2], [14, 24.2], [-12, -21], [12, -21]]) { const t = mesh(GEO.sphere, '#ffb050', 0.28, 0.4, 0.28, x, 4.2, z, group, { emissive: '#ff7a1a', emissiveIntensity: 2.4 }); t.castShadow = false; }
   } else {
-    scatter(50, (x, z) => { if (!free(x, z, 2.5)) return false; addTree(x, z); return true; });
+    scatter(Math.round(50 * AK), (x, z) => { if (!free(x, z, 2.5)) return false; addTree(x, z); return true; });
   }
   flushTrees();
 

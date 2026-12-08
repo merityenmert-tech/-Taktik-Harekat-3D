@@ -263,3 +263,15 @@ body.touch #radar{right:10px;top:42px}
 body.touch #compass{top:26px}
 #hitmarker::before,#hitmarker::after{background:var(--c,#ffd27a)}
 #menu{background:radial-gradient(ellipse at 50% 20%,rgba(20,26,16,.72),rgba(6,8,5,.82) 70%)}
+
+/* v2.2: oto nişan, nişangâh kilidi, telefon HUD çakışma düzeltmeleri */
+#btnAuto{right:158px;bottom:24px;font-size:7px}
+#crosshair.lock span{background:#ff5a3c}
+body.touch #squad{top:96px}
+body.touch .obj-line{max-width:52vw;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:9px}
+body.touch #ammoBox{bottom:calc(204px + env(safe-area-inset-bottom));right:12px}
+body.touch #hint{top:34px;bottom:auto;max-width:60vw;overflow:hidden;text-overflow:ellipsis}
+@media (max-height:430px){
+  body.touch #ammoBox{bottom:calc(178px + env(safe-area-inset-bottom))}
+  body.touch #squad{top:84px}
+}

@@ -59,6 +59,8 @@ const state = {
   stage: 0, holdT: 0, capture: 0, reinforceT: 0, waveT: 0, waveIdx: 0, alarmed: false, depotsLeft: 0, ended: false
 };
 let uid = 0;
+let autoAim = true;
+try { const v = localStorage.getItem('taktik-autoaim'); if (v !== null) autoAim = v === '1'; } catch (e) { /* yoksay */ }
 const input = { x: 0, z: 0, firing: false, aiming: false, sprint: false, sprintToggle: false };
 const keys = {};
 const joy = { active: false };
@@ -246,12 +248,14 @@ function inCover(u) {
 }
 
 function spawnPoint(minD = 30) {
+  const defend = state.mission && state.mission.type === 'defend';
   const sq = aliveSquad(), bx = state.bound.x, bz = state.bound.z;
   for (let i = 0; i < 50; i++) {
     const edge = Math.random() < 0.5;
     const x = edge ? (Math.random() < 0.5 ? -1 : 1) * (bx - rand(3, 8)) : rand(-bx + 6, bx - 6);
     const z = edge ? rand(-bz + 6, bz - 6) : (Math.random() < 0.5 ? -1 : 1) * (bz - rand(3, 8));
     if (sq.some((u) => Math.hypot(u.pos.x - x, u.pos.z - z) < minD)) continue;
+    if (defend && Math.hypot(x, z) > 66) continue;
     if (state.world.free(x, z, 1.5)) return { x, z };
   }
   return { x: rand(-bx + 6, bx - 6), z: -bz + 6 };
@@ -790,6 +794,7 @@ function startWave() {
 }
 function waveCleared() {
   state.waveActive = false;
+  bankCash(0.5);
   for (const u of state.units) { if (u.dead) continue; u.hp = Math.min(u.maxHp, u.hp + 30); u.ammo = u.magSize; u.reserve = Math.max(u.reserve, u.magSize * 8); u.reloading = false; }
   state.hq.hp = Math.min(state.hq.maxHp, state.hq.hp + 120);
   state.grenadeCount = Math.min(6, state.grenadeCount + 1);
@@ -805,18 +810,27 @@ const UPGRADES = [
   { id: 'reload', icon: '⟳', name: 'HIZLI ŞARJÖR', desc: 'Şarjör süresi -%20.' },
   { id: 'heal', icon: '✚', name: 'SAHRA SIHHİYESİ', desc: 'Tüm ekip +60 can.' },
   { id: 'squad', icon: '⌖', name: 'EKİP TAKVİYESİ', desc: 'Ekip hasarı +%25.' },
+  { id: 'ammo', icon: '▤', name: 'CEPHANE İKMALİ', desc: 'Tüm ekibin mühimmatı dolar, +3 şarjör.' },
+  { id: 'hq', icon: '⌂', name: 'KARAKOL ONARIMI', desc: 'Karakol canı +350.' },
   { id: 'speed', icon: '➤', name: 'HAFİF TEÇHİZAT', desc: 'Hareket hızı +%10.' }
 ];
 function showUpgradePicker() {
   state.mode = 'upgrade'; releaseInputs();
-  const pool = [...UPGRADES], cards = [];
-  while (cards.length < 3 && pool.length) cards.push(pool.splice(Math.floor(Math.random() * pool.length), 1)[0]);
+  // ödüller isteğe göre değil, o anki İHTİYACA göre sunulur
+  const sq = aliveSquad(), p = state.player;
+  const hpNeed = 1 - sq.reduce((a, u) => a + u.hp / u.maxHp, 0) / Math.max(1, sq.length);
+  const ammoNeed = 1 - Math.min(1, p.reserve / (p.magSize * 8));
+  const hqNeed = state.mission.type === 'defend' ? 1 - state.hq.hp / state.hq.maxHp : 0;
+  const lost = state.units.length - sq.length;
+  const score = { heal: hpNeed * 3 + 0.1, ammo: ammoNeed * 2.6, hq: hqNeed * 3, dmg: 0.55 + lost * 0.25, squad: lost ? 0.7 : 0.3, hp: hpNeed * 1.2 + 0.2, acc: 0.3, rate: 0.35, reload: ammoNeed * 0.6 + 0.2, speed: 0.15 };
+  const pool = UPGRADES.filter((u) => state.mission.type === 'defend' || u.id !== 'hq').sort((a, b) => (score[b.id] || 0) - (score[a.id] || 0));
+  const cards = pool.slice(0, 3);
   const wrap = $('upgradeCards'); wrap.innerHTML = '';
-  for (const up of cards) {
+  cards.forEach((up, i) => {
     const b = document.createElement('button'); b.className = 'upg-card';
-    b.innerHTML = `<div class="upg-icon">${up.icon}</div><div class="upg-name">${up.name}</div><div class="upg-desc">${up.desc}</div>`;
+    b.innerHTML = `<div class="upg-icon">${up.icon}</div><div class="upg-name">${up.name}${i === 0 ? ' · ÖNERİLEN' : ''}</div><div class="upg-desc">${up.desc}</div>`;
     b.addEventListener('click', () => chooseUpgrade(up.id)); wrap.appendChild(b);
-  }
+  });
   $('upgrade').classList.remove('hidden');
 }
 function chooseUpgrade(id) {
@@ -829,11 +843,19 @@ function chooseUpgrade(id) {
   else if (id === 'heal') for (const u of state.units) if (!u.dead) u.hp = Math.min(u.maxHp, u.hp + 60);
   else if (id === 'squad') for (const u of state.units) if (u !== p) u.aiDmg *= 1.25;
   else if (id === 'speed') p.speed *= 1.1;
+  else if (id === 'ammo') { for (const u of state.units) if (!u.dead) { u.ammo = u.magSize; u.reserve += u.magSize * 3; u.reloading = false; } state.grenadeCount = Math.min(6, state.grenadeCount + 1); }
+  else if (id === 'hq') state.hq.hp = Math.min(state.hq.maxHp, state.hq.hp + 350);
   state.upgrades.push(id);
   $('upgrade').classList.add('hidden'); state.mode = 'play'; state.prepTimer = 4; sfx.click();
   if (!isTouch) { try { canvas.requestPointerLock(); } catch (e) { /* yoksay */ } }
 }
 
+// kazanılan krediyi dalga sonunda kayda işle (oyun yarıda kalsa da kaybolmaz)
+function bankCash(rate) {
+  const add = Math.round((state.cash - state.bankedCash) * rate);
+  state.bankedCash = state.cash; state.paid += add; save.credits += add; writeSave(save);
+  if (add > 0) feed(`+ ${add} kredi kaydedildi`, '#ffd84a');
+}
 function objectiveTarget() {
   const m = state.mission, p = state.player.pos;
   if (m.type === 'defend') return state.hq.pos;
@@ -913,7 +935,7 @@ function clearAll() {
 function resetRun() {
   Object.assign(state, {
     time: 0, wave: 0, maxWave: state.mission.waves ? state.mission.waves.length : 0, waveActive: false, spawnTimer: 0, prepTimer: 0, upgrades: [],
-    kills: 0, shots: 0, hits: 0, heads: 0, cash: 0, squadLost: 0, streak: 0, uavs: 0, strikes: 0, uavT: 0,
+    kills: 0, shots: 0, hits: 0, heads: 0, cash: 0, bankedCash: 0, paid: 0, squadLost: 0, streak: 0, uavs: 0, strikes: 0, uavT: 0,
     damageFlash: 0, shake: 0, aiming: false, yaw: 0, pitch: -0.06, recoilPitch: 0, recoilYaw: 0, order: 'rally',
     stage: 0, holdT: 0, capture: 0, reinforceT: 0, waveT: 6, waveIdx: 0, alarmed: false, depotsLeft: 0, ended: false, bossSpawned: false, playTime: 0
   });
@@ -943,11 +965,38 @@ function spawnSquad() {
   state.yaw = sz > 0 ? 0 : Math.PI;
 }
 
-function spawnCamps(camps) {
-  camps.forEach((c, i) => {
+function spawnCamps(camps, offset = 0) {
+  camps.forEach((c, i0) => {
+    const i = i0 + offset;
     const [x, z, types] = c;
     types.forEach((t, k) => { const a = (k / types.length) * TAU + rand(0, 0.5), r = 2.2 + rand(0, 1.2); addEnemy(t, x + Math.cos(a) * r, z + Math.sin(a) * r, { awake: false, camp: i }); });
   });
+}
+
+
+const EXTRA_TYPES = ['rifle', 'rifle', 'rifle', 'rifle', 'heavy', 'marksman', 'rusher', 'grenadier'];
+function spawnExtraCamps(n) {
+  const m = state.mission, bx = state.bound.x, bz = state.bound.z, taken = [];
+  for (const c of m.camps || []) taken.push([c[0], c[1]]);
+  for (const d of m.depots || []) taken.push([d[0], d[1]]);
+  if (m.hostage) taken.push(m.hostage, m.extract);
+  if (m.zone) taken.push([m.zone[0], m.zone[1]]);
+  let made = 0, base = (m.camps || []).length;
+  for (let i = 0; i < 400 && made < n; i++) {
+    const x = rand(-bx + 10, bx - 10), z = rand(-bz + 10, bz - 10);
+    if (Math.hypot(x - m.start[0], z - m.start[1]) < 36) continue;
+    if (taken.some((t) => Math.hypot(x - t[0], z - t[1]) < 22)) continue;
+    if (!state.world.free(x, z, 4)) continue;
+    const size = 2 + Math.floor(rand(0, 3)), types = [];
+    for (let k = 0; k < size; k++) types.push(EXTRA_TYPES[Math.floor(Math.random() * EXTRA_TYPES.length)]);
+    spawnCamps([[x, z, types]].map((c) => c), base + made); taken.push([x, z]); made++;
+  }
+  // dağınık ikmal kutuları
+  for (let i = 0, k = 0; i < 200 && k < 7; i++) {
+    const x = rand(-bx + 8, bx - 8), z = rand(-bz + 8, bz - 8);
+    if (!state.world.free(x, z, 1.5)) continue;
+    spawnPickup(k % 3 === 2 ? 'med' : 'ammo', x, z); k++;
+  }
 }
 
 function startMission(idx) {
@@ -958,6 +1007,7 @@ function startMission(idx) {
   resetRun();
   spawnSquad();
   if (m.camps) spawnCamps(m.camps);
+  if (m.extraCamps) spawnExtraCamps(m.extraCamps);
   if (m.type === 'destroy') { state.depotsLeft = state.world.depots.length; state.reinforceT = m.reinforce.every; }
   if (m.type === 'rescue') state.hostage = makeHostage(m.hostage[0], m.hostage[1]);
   if (m.type === 'boss') { const b = addEnemy('boss', m.bossPos[0], m.bossPos[1], { awake: false, wakeR: 36, camp: 99 }); b.yaw = 0; state.bossSpawned = true; state.reinforceT = m.reinforce.every; }
@@ -1012,14 +1062,14 @@ function endGame(victory, text) {
   releaseInputs();
   const m = state.mission, secs = Math.round(state.playTime);
   const acc = state.shots ? Math.round(state.hits / state.shots * 100) : 0;
-  let stars = 0, earned = Math.round(state.cash * (victory ? 1 : 0.4));
+  let stars = 0, earned = Math.round((state.cash - state.bankedCash) * (victory ? 1 : 0.4));
   if (victory) {
     stars = 1 + (state.squadLost === 0 ? 1 : 0) + (acc >= 30 ? 1 : 0);
     earned += m.reward + (stars - 1) * 100;
     if (!save.cleared[m.id]) { save.cleared[m.id] = true; } else earned = Math.round(earned * 0.6);
     save.stars[m.id] = Math.max(save.stars[m.id] || 0, stars); save.stats.missions++;
   }
-  save.credits += earned; writeSave(save);
+  save.credits += earned; writeSave(save); earned += state.paid;
   victory ? sfx.win() : sfx.lose();
   $('endKicker').textContent = victory ? 'GÖREV BAŞARILI' : 'GÖREV BAŞARISIZ';
   $('endTitle').textContent = victory ? m.name + ' TAMAM' : m.name + ' BAŞARISIZ';
@@ -1053,9 +1103,9 @@ function updateCamera(dt) {
   const pitch = state.pitch + state.recoilPitch, yaw = state.yaw + state.recoilYaw;
   camForward.set(0, 0, -1).applyEuler(new THREE.Euler(pitch, yaw, 0, 'YXZ')).normalize();
   const sniper = p.wpnKey === 'sniper';
-  camTarget.set(p.pos.x, 1.55 + Math.sin(state.time * 9) * 0.02 * (p.moving ? 1 : 0), p.pos.z);
+  camTarget.set(p.pos.x, 1.8 + Math.sin(state.time * 9) * 0.02 * (p.moving ? 1 : 0), p.pos.z);
   const right = rightOf(yaw);
-  camTarget.addScaledVector(right, state.aiming ? 0.45 : 0.25); // omuz üstü
+  camTarget.addScaledVector(right, state.aiming ? 0.8 : 1.0); // omuz üstü: karakter nişangâhın solunda kalır
   const dist = state.aiming ? (sniper ? 2.2 : 2.9) : 5.0;
   camDesired.copy(camTarget).addScaledVector(camForward, -dist);
   const toCam = camDesired.clone().sub(camTarget), len = toCam.length(); toCam.normalize();
@@ -1194,6 +1244,7 @@ function updateCrosshair() {
   const gap = clamp(4 + playerSpread() * 420, 4, 22);
   $('crosshair').style.setProperty('--gap', gap.toFixed(1) + 'px');
   $('crosshair').style.opacity = state.aiming ? '1' : '0.85';
+  $('crosshair').classList.toggle('lock', !!lockedEnemy);
 }
 
 /* =====================================================================
@@ -1218,8 +1269,36 @@ window.addEventListener('keydown', (e) => {
   if (e.code === 'Digit4') callUav();
   if (e.code === 'Digit5') callStrike();
   if (e.code === 'KeyP') pauseGame();
+  if (e.code === 'KeyT') toggleAutoAim();
 });
 window.addEventListener('keyup', (e) => { keys[e.code] = false; });
+
+/* ----- otomatik nişan: ateş/nişan sırasında en yakın görünür düşmana yumuşakça kilitlenir ----- */
+let lockedEnemy = null;
+function angDiff(a, b) { let d = a - b; while (d > Math.PI) d -= TAU; while (d < -Math.PI) d += TAU; return d; }
+function updateAutoAim(dt) {
+  lockedEnemy = null;
+  const p = state.player;
+  if (!autoAim || !p || p.dead || !(input.firing || state.aiming)) return;
+  const eye = camera.position, head = p.wpnKey === 'sniper';
+  let best = null, bs = 1e9;
+  for (const e of state.enemies) {
+    if (e.dead) continue;
+    const tx = e.pos.x, ty = (head ? 1.5 : 1.15) * e.scale, tz = e.pos.z;
+    const dx = tx - eye.x, dy = ty - eye.y, dz = tz - eye.z, hd = Math.hypot(dx, dz), d3 = Math.hypot(hd, dy);
+    if (d3 > p.range * 1.1 || (!e.awake && d3 > 30)) continue;
+    const ang = Math.abs(angDiff(Math.atan2(-dx, -dz), state.yaw));
+    if (ang > 0.75) continue;
+    if (!losClear(eye, { x: tx, y: ty, z: tz })) continue;
+    const score = ang * 10 + d3 * 0.05;
+    if (score < bs) { bs = score; best = { e, dx, dy, dz, hd }; }
+  }
+  if (!best) return;
+  lockedEnemy = best.e;
+  const k = 1 - Math.exp(-dt * (input.firing ? 9 : 5));
+  state.yaw += angDiff(Math.atan2(-best.dx, -best.dz), state.yaw) * k;
+  state.pitch = clamp(state.pitch + (Math.atan2(best.dy, best.hd) - state.pitch) * k, -0.5, 0.55);
+}
 function readKeyboard() {
   if (document.body.classList.contains('touch')) return;
   const kx = (keys.KeyD ? 1 : 0) - (keys.KeyA ? 1 : 0), kz = (keys.KeyW ? 1 : 0) - (keys.KeyS ? 1 : 0);
@@ -1247,7 +1326,7 @@ function setupTouch() {
     if (e.pointerId !== lookId) return;
     const dx = e.clientX - lookX, dy = e.clientY - lookY; lookX = e.clientX; lookY = e.clientY;
     const k = state.aiming ? 0.6 : 1;
-    state.yaw -= dx * 0.0045 * k; state.pitch = clamp(state.pitch - dy * 0.0035 * k, -0.95, 0.55);
+    state.yaw -= dx * 0.0045 * k; state.pitch = clamp(state.pitch - dy * 0.0035 * k, -0.5, 0.55);
   });
   const endLook = (e) => { if (e.pointerId === lookId) lookId = null; };
   lookZone.addEventListener('pointerup', endLook); lookZone.addEventListener('pointercancel', endLook);
@@ -1271,7 +1350,7 @@ document.addEventListener('pointerlockchange', () => {
 document.addEventListener('mousemove', (e) => {
   if (document.pointerLockElement !== canvas) return;
   const k = state.aiming ? 0.6 : 1;
-  state.yaw -= e.movementX * 0.0021 * k; state.pitch = clamp(state.pitch - e.movementY * 0.0019 * k, -0.95, 0.55);
+  state.yaw -= e.movementX * 0.0021 * k; state.pitch = clamp(state.pitch - e.movementY * 0.0019 * k, -0.5, 0.55);
 });
 document.addEventListener('mousedown', (e) => {
   if (state.mode !== 'play' || (document.pointerLockElement !== canvas && !isTouch)) return;
@@ -1282,6 +1361,12 @@ document.addEventListener('mouseup', (e) => { if (e.button === 0) input.firing =
 document.addEventListener('contextmenu', (e) => e.preventDefault());
 document.querySelectorAll('.order[data-order]').forEach((btn) => btn.addEventListener('click', () => setSquadOrder(btn.dataset.order)));
 $('btnUav').addEventListener('click', callUav); $('btnStrike').addEventListener('click', callStrike);
+function toggleAutoAim() {
+  autoAim = !autoAim; try { localStorage.setItem('taktik-autoaim', autoAim ? '1' : '0'); } catch (e) { /* yoksay */ }
+  $('btnAuto').classList.toggle('on', autoAim); hint(autoAim ? 'Otomatik nişan AÇIK' : 'Otomatik nişan KAPALI'); sfx.click();
+}
+$('btnAuto').addEventListener('pointerdown', (e) => { e.preventDefault(); toggleAutoAim(); });
+$('btnAuto').classList.toggle('on', autoAim);
 function setSquadOrder(order) {
   state.order = order;
   for (const u of state.units) { if (u.isPlayer || u.dead) continue; u.order = order; if (order === 'hold') u.holdPos = u.pos.clone(); else u.holdPos = null; }
@@ -1395,6 +1480,7 @@ function update(dt) {
   state.recoilPitch = lerp(state.recoilPitch, 0, Math.min(1, dt * 9)); state.recoilYaw = lerp(state.recoilYaw, 0, Math.min(1, dt * 9));
   state.uavT = Math.max(0, state.uavT - dt);
   readKeyboard(); state.aiming = input.aiming;
+  updateAutoAim(dt);
   updatePlayer(dt);
   for (const u of state.units) if (!u.isPlayer) updateSquadAI(u, dt);
   for (const e of [...state.enemies]) if (!e.dead) updateEnemyAI(e, dt);

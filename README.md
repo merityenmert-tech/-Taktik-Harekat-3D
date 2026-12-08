@@ -19,3 +19,9 @@ Güncellemelerde kayıt bozulmasın: `applicationId` (com.merityenmert.taktikhar
 Bilgisayarda deneme: `cd public && python3 -m http.server 8000`
 
 Three.js r169 (MIT). Karakterler: KayKit Adventurers ve Skeletons, Kay Lousberg (CC0). Sesler sentezlenir.
+
+## v2.2
+- Nişangâh/kamera düzeltildi (karakter nişangâhın solunda, kafa hizasında değil); **Oto Nişan** (OTO NİŞAN düğmesi / T tuşu, ayar kaydedilir)
+- Dalga sonu ödülü artık ihtiyaca göre (can/cephane/karakol/kayıp) sıralanır; kazanılan kredi her dalga sonunda kayda işlenir
+- Savaş alanı ~1.5-2x büyüdü, ek düşman kampları ve ikmal kutuları, daha yoğun dekor
+- Telefon HUD çakışmaları giderildi
