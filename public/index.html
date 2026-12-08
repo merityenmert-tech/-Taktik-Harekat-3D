@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#0d100c">
+<title>Taktik Harekât 3D</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="game">
+  <canvas id="scene"></canvas>
+
+  <div id="hud" class="hidden">
+    <div id="topbar">
+      <div class="mission-block">
+        <div class="mission-line"><span class="tag" id="missionTag">GÖREV 01</span><span id="missionName">KARAKOL SAVUNMASI</span></div>
+        <div class="obj-line" id="objText">Görev hedefi</div>
+        <div class="hq-line"><span id="objLabel">KARAKOL</span><div class="hq-bar"><i id="hqFill"></i></div><span id="hqPct">100%</span></div>
+        <div class="boss-block hidden" id="bossBlock">
+          <div class="boss-name" id="bossName">KOMUTAN</div>
+          <div class="boss-bar"><i id="bossFill"></i></div>
+        </div>
+      </div>
+      <div class="wave" id="waveInfo">DALGA 1/5</div>
+      <div class="top-right">
+        <button id="pauseBtn" class="icon-btn" aria-label="Duraklat">⏸</button>
+        <button id="muteBtn" class="icon-btn" aria-label="Ses">🔊</button>
+      </div>
+    </div>
+
+    <canvas id="radar" width="140" height="140"></canvas>
+    <div id="compass"><span id="compassArrow">▲</span><span id="compassDist">0m</span></div>
+    <div id="killfeed"></div>
+
+    <div id="banner"><div id="bannerTitle"></div><div id="bannerSub"></div></div>
+
+    <div id="crosshair"><span class="ch-t"></span><span class="ch-b"></span><span class="ch-l"></span><span class="ch-r"></span><span class="ch-dot"></span></div>
+    <div id="hitmarker"></div>
+    <div id="vignette"></div>
+    <div id="hint">Askeri hareket ettir, nişan al ve ateş et.</div>
+
+    <div id="squad"></div>
+
+    <div id="ammoBox">
+      <div id="wpnName">G3</div>
+      <div><span id="ammoMag">30</span><span class="ammo-sep">/</span><span id="ammoReserve">180</span></div>
+      <div id="reloadBar" class="hidden"><i></i></div>
+    </div>
+
+    <div id="orders">
+      <button class="order" data-order="rally">TOPLAN</button>
+      <button class="order" data-order="hold">SİPER</button>
+      <button class="order" data-order="assault">HÜCUM</button>
+      <button class="order streak" id="btnUav" disabled>📡 İHA<small id="uavN"></small></button>
+      <button class="order streak" id="btnStrike" disabled>✈ HAVA<small id="strikeN"></small></button>
+    </div>
+    <div id="streakBar"><i id="streakFill"></i><span id="streakText">SERİ 0</span></div>
+
+    <div id="mobile">
+      <div id="stickZone"><div id="stick"><div id="stickKnob"></div></div></div>
+      <div id="lookZone"></div>
+      <div id="actionBtns">
+        <button id="btnAim" class="act small">NİŞAN</button>
+        <button id="btnGrenade" class="act small">BOMBA <span id="grenadeCount">3</span></button>
+        <button id="btnReload" class="act small">ŞARJÖR</button>
+        <button id="btnSprint" class="act small">KOŞ</button>
+        <button id="btnSwap" class="act small">DEĞİŞ</button>
+        <button id="btnFire" class="act fire">ATEŞ</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="loading" class="overlay"><div class="briefing end-card"><div class="kicker">TAKTİK HAREKÂT 3D</div><h1>YÜKLENİYOR</h1><div class="loadbar"><i id="loadFill"></i></div><div class="footnote" id="loadText">Operatörler hazırlanıyor…</div></div></div>
+
+  <div id="menu" class="overlay hidden">
+    <div class="hq-panel">
+      <div class="hq-head">
+        <div><div class="kicker">TAKTİK HAREKÂT 3D · KARARGÂH</div><h1>OPERASYON MERKEZİ</h1></div>
+        <div class="credits"><span>KREDİ</span><b id="creditsNum">0</b></div>
+      </div>
+      <div class="tabs">
+        <button class="tab active" data-tab="missions">GÖREVLER</button>
+        <button class="tab" data-tab="squad">EKİP</button>
+        <button class="tab" data-tab="armory">SİLAHLIK</button>
+      </div>
+      <div id="tabBody"></div>
+      <div class="footnote">En iyi deneyim için telefonu yatay tut. Kulaklık önerilir. İlerleme bu cihazda saklanır.</div>
+    </div>
+  </div>
+
+  <div id="pause" class="overlay hidden"><div class="briefing end-card"><div class="kicker">DURAKLATILDI</div><h1>MOLA</h1>
+    <div class="brief-grid"><div class="brief-box"><h3>KONTROLLER</h3>
+      <ul class="ctl-desktop"><li>WASD · hareket · Shift · koş</li><li>Fare · nişan · Sol tık ateş · Sağ tık nişan</li><li>R şarjör · G bomba · Q operatör değiştir</li><li>1/2/3 ekip emri · 4 İHA · 5 hava saldırısı</li></ul>
+      <ul class="ctl-touch"><li>Sol joystick · hareket · KOŞ</li><li>Sağ taraf sürükle · nişan</li><li>DEĞİŞ ya da kart · operatör seç</li><li>TOPLAN/SİPER/HÜCUM · İHA · HAVA</li></ul></div>
+      <div class="brief-box"><h3>İPUÇLARI</h3><ul><li>Siper hasarı %35 azaltır.</li><li>Kafa vuruşu büyük hasar verir.</li><li>Seri öldürmeler İHA ve hava saldırısı kazandırır.</li><li>Düşen kutuları topla.</li></ul></div></div>
+    <button id="resumeBtn" class="primary">DEVAM ET</button><button id="quitBtn" class="secondary">GÖREVDEN ÇIK</button></div></div>
+
+  <div id="upgrade" class="overlay hidden">
+    <div class="upgrade-panel">
+      <div class="kicker">DALGA TEMİZLENDİ · TAKVİYE</div>
+      <h2>YÜKSELTME SEÇ</h2>
+      <div id="upgradeCards"></div>
+    </div>
+  </div>
+
+  <div id="end" class="overlay hidden">
+    <div class="briefing end-card">
+      <div class="kicker" id="endKicker">GÖREV SONU</div>
+      <h1 id="endTitle">GÖREV</h1>
+      <p class="lead" id="endText"></p>
+      <div class="stats" id="endStats"></div>
+      <div class="end-btns"><button id="restartBtn" class="secondary">TEKRAR DENE</button><button id="nextBtn" class="primary">KARARGÂHA DÖN</button></div>
+    </div>
+  </div>
+
+  <div id="rotate"><div class="rotate-icon">▭</div><div>Telefonu yatay çevir</div></div>
+</div>
+<script type="module" src="game.js"></script>
+</body>
+</html>

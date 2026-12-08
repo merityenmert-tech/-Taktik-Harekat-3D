@@ -1,0 +1,17 @@
+{
+  "operators": {
+    "demir": { "file": "models/custom/demir.glb", "rotY": 0 },
+    "kaya":  "models/custom/kaya.glb"
+  },
+  "enemies": {
+    "rifle": "models/custom/dusman_er.glb",
+    "heavy": "models/custom/dusman_agir.glb"
+  },
+  "hostage": { "main": "models/custom/rehine.glb" },
+  "props": {
+    "house": "models/custom/ev.glb",
+    "building": "models/custom/bina.glb",
+    "tower": "models/custom/kule.glb",
+    "tent": "models/custom/cadir.glb"
+  }
+}

@@ -1,0 +1,263 @@
+name: Taktik Harekat APK ve AAB Olustur
+
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.11.1'
+
+      - name: Android projesini hazirla
+        run: |
+          set -euo pipefail
+          P=android
+          SRC=$P/app/src/main
+          PKG=$SRC/java/com/merityenmert/taktikharekat
+          mkdir -p $PKG $SRC/assets $SRC/res/drawable-nodpi
+          cp -r public/. $SRC/assets/
+          cp -r android-res/. $SRC/res/
+
+          cat > $P/settings.gradle <<'DOSYA'
+          pluginManagement {
+              repositories { google(); mavenCentral(); gradlePluginPortal() }
+          }
+          dependencyResolutionManagement {
+              repositories { google(); mavenCentral() }
+          }
+          rootProject.name = 'TaktikHarekat'
+          include ':app'
+          DOSYA
+
+          cat > $P/build.gradle <<'DOSYA'
+          plugins { id 'com.android.application' version '8.10.1' apply false }
+          DOSYA
+
+          cat > $P/app/build.gradle <<'DOSYA'
+          plugins { id 'com.android.application' }
+          android {
+              namespace 'com.merityenmert.taktikharekat'
+              compileSdk 36
+              defaultConfig {
+                  applicationId 'com.merityenmert.taktikharekat'
+                  minSdk 24
+                  targetSdk 36
+                  versionCode((System.getenv('GITHUB_RUN_NUMBER') ?: '1') as Integer)
+                  versionName '2.1'
+              }
+              signingConfigs {
+                  release {
+                      def ks = System.getenv('KEYSTORE_FILE')
+                      if (ks) {
+                          storeFile file(ks)
+                          storePassword System.getenv('KEYSTORE_PASSWORD')
+                          keyAlias 'upload'
+                          keyPassword System.getenv('KEYSTORE_PASSWORD')
+                      }
+                  }
+              }
+              buildTypes {
+                  release {
+                      minifyEnabled false
+                      signingConfig signingConfigs.release
+                  }
+              }
+              compileOptions {
+                  sourceCompatibility JavaVersion.VERSION_17
+                  targetCompatibility JavaVersion.VERSION_17
+              }
+          }
+          DOSYA
+
+          cat > $SRC/AndroidManifest.xml <<'DOSYA'
+          <?xml version="1.0" encoding="utf-8"?>
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+              <application
+                  android:label="Taktik Harekât 3D"
+                  android:icon="@mipmap/ic_launcher"
+                  android:allowBackup="false"
+                  android:enableOnBackInvokedCallback="false"
+                  android:appCategory="game"
+                  android:hardwareAccelerated="true">
+                  <meta-data android:name="android.webkit.WebView.MetricsOptOut" android:value="true" />
+                  <activity
+                      android:name=".MainActivity"
+                      android:exported="true"
+                      android:screenOrientation="sensorLandscape"
+                      android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden"
+                      android:windowSoftInputMode="adjustResize"
+                      android:theme="@android:style/Theme.Material.NoActionBar.Fullscreen">
+                      <intent-filter>
+                          <action android:name="android.intent.action.MAIN" />
+                          <category android:name="android.intent.category.LAUNCHER" />
+                      </intent-filter>
+                  </activity>
+              </application>
+          </manifest>
+          DOSYA
+          # XML bildirimi dosyanin en basinda olmali
+          sed -i 's/^[[:space:]]*<?xml/<?xml/' $SRC/AndroidManifest.xml
+
+          cat > $PKG/MainActivity.java <<'DOSYA'
+          package com.merityenmert.taktikharekat;
+
+          import android.app.Activity;
+          import android.graphics.Color;
+          import android.graphics.Insets;
+          import android.os.Build;
+          import android.view.WindowInsets;
+          import android.view.WindowInsetsController;
+          import android.widget.FrameLayout;
+          import android.os.Bundle;
+          import android.view.View;
+          import android.view.WindowManager;
+          import android.webkit.WebResourceRequest;
+          import android.webkit.WebResourceResponse;
+          import android.webkit.WebSettings;
+          import android.webkit.WebView;
+          import android.webkit.WebViewClient;
+          import java.io.ByteArrayInputStream;
+          import java.io.IOException;
+
+          public class MainActivity extends Activity {
+              private static final String HOST = "appassets.androidplatform.net";
+              private WebView web;
+
+              @Override
+              protected void onCreate(Bundle state) {
+                  super.onCreate(state);
+                  getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+                  web = new WebView(this);
+                  WebSettings s = web.getSettings();
+                  s.setJavaScriptEnabled(true);
+                  s.setDomStorageEnabled(true);
+                  s.setMediaPlaybackRequiresUserGesture(false);
+                  web.setWebViewClient(new WebViewClient() {
+                      @Override
+                      public WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest r) {
+                          if (!HOST.equals(r.getUrl().getHost())) return null;
+                          String path = r.getUrl().getPath();
+                          path = (path == null || path.length() <= 1) ? "index.html" : path.substring(1);
+                          try {
+                              return new WebResourceResponse(mime(path), "utf-8", getAssets().open(path));
+                          } catch (IOException e) {
+                              return new WebResourceResponse("text/plain", "utf-8", 404, "Not Found",
+                                      null, new ByteArrayInputStream(new byte[0]));
+                          }
+                      }
+                  });
+                  // Android 15+ kenardan kenara: kamera centigi ve klavye icin bosluk birak
+                  FrameLayout root = new FrameLayout(this);
+                  root.setBackgroundColor(Color.rgb(8, 13, 21));
+                  root.addView(web);
+                  if (Build.VERSION.SDK_INT >= 30) {
+                      getWindow().setDecorFitsSystemWindows(false);
+                      root.setOnApplyWindowInsetsListener((v, insets) -> {
+                          Insets i = insets.getInsets(WindowInsets.Type.displayCutout() | WindowInsets.Type.ime());
+                          v.setPadding(i.left, i.top, i.right, i.bottom);
+                          return WindowInsets.CONSUMED;
+                      });
+                  }
+                  setContentView(root);
+                  web.loadUrl("https://" + HOST + "/index.html");
+              }
+
+              private static String mime(String p) {
+                  if (p.endsWith(".html")) return "text/html";
+                  if (p.endsWith(".js")) return "text/javascript";
+                  if (p.endsWith(".css")) return "text/css";
+                  if (p.endsWith(".svg")) return "image/svg+xml";
+                  if (p.endsWith(".png")) return "image/png";
+                  if (p.endsWith(".webmanifest")) return "application/manifest+json";
+                  return "application/octet-stream";
+              }
+
+              @Override
+              public void onWindowFocusChanged(boolean focus) {
+                  super.onWindowFocusChanged(focus);
+                  if (!focus) return;
+                  if (Build.VERSION.SDK_INT >= 30) {
+                      WindowInsetsController c = getWindow().getInsetsController();
+                      if (c != null) {
+                          c.hide(WindowInsets.Type.systemBars());
+                          c.setSystemBarsBehavior(WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+                      }
+                  } else {
+                      getWindow().getDecorView().setSystemUiVisibility(
+                              View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY | View.SYSTEM_UI_FLAG_FULLSCREEN
+                              | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+                              | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION);
+                  }
+              }
+
+              @Override protected void onPause() { web.onPause(); super.onPause(); }
+              @Override protected void onResume() { super.onResume(); web.onResume(); }
+              @Override public void onBackPressed() { moveTaskToBack(true); }
+              @Override protected void onDestroy() { web.destroy(); super.onDestroy(); }
+          }
+          DOSYA
+
+      # Telefona kurulan APK her derlemede ayni anahtarla imzalanir; boylece yeni surum
+      # eskisinin uzerine guncellenir ve oyun kaydi silinmez.
+      - name: APK derle ve imzala
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+        run: |
+          set -euo pipefail
+          if [ -n "$KEYSTORE_BASE64" ] && [ -n "$KEYSTORE_PASSWORD" ]; then
+            export KEYSTORE_FILE="$RUNNER_TEMP/upload.p12"
+            printf '%s' "$KEYSTORE_BASE64" | tr -d ' \r\n' | base64 -d > "$KEYSTORE_FILE"
+            gradle -p android :app:assembleRelease --no-daemon
+            APK=android/app/build/outputs/apk/release/app-release.apk
+            APKSIGNER=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)
+            "$APKSIGNER" verify --print-certs "$APK"
+            rm -f "$KEYSTORE_FILE"
+          else
+            echo "::error::Imza sirlari eksik. Settings > Secrets and variables > Actions bolumune KEYSTORE_BASE64 ve KEYSTORE_PASSWORD ekleyin. Gecici anahtarla APK uretilmez, cunku sonraki surum uzerine kurulamaz."
+            exit 1
+          fi
+          cp "$APK" TaktikHarekat.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: TaktikHarekat-APK
+          path: TaktikHarekat.apk
+          if-no-files-found: error
+
+      - name: Play Store paketi (AAB) derle ve imzala
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+        run: |
+          set -euo pipefail
+          if [ -z "$KEYSTORE_BASE64" ] || [ -z "$KEYSTORE_PASSWORD" ]; then
+            echo "::error::Imza sirlari eksik. Settings > Secrets and variables > Actions bolumune KEYSTORE_BASE64 ve KEYSTORE_PASSWORD ekleyin."
+            exit 1
+          fi
+          export KEYSTORE_FILE="$RUNNER_TEMP/upload.p12"
+          printf '%s' "$KEYSTORE_BASE64" | tr -d ' \r\n' | base64 -d > "$KEYSTORE_FILE"
+          gradle -p android :app:bundleRelease --no-daemon
+          jarsigner -verify android/app/build/outputs/bundle/release/app-release.aab
+          cp android/app/build/outputs/bundle/release/app-release.aab TaktikHarekat.aab
+          rm -f "$KEYSTORE_FILE"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: TaktikHarekat-PlayStore-AAB
+          path: TaktikHarekat.aab
+          if-no-files-found: error
